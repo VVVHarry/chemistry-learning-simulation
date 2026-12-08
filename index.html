@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>化学平衡 · 动态演示</title>
+<meta name="description" content="可拖动、可回放的化学平衡动态演示：压强与分子数如何改变平衡位置。">
+<style>
+  :root{color-scheme:light;--ink:#3f2f57;--purple:#7752ac;--muted:#7b6a88}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(ellipse at 42% 34%,#fcfaff 0%,#f5f1fc 52%,#e9e1f4 100%);
+    display:flex;flex-direction:column;min-height:100vh;
+    padding:clamp(22px,5vw,64px) clamp(20px,6vw,88px);
+  }
+  .masthead{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+  .eyebrow{margin:0;font:500 12px/1.4 Georgia,serif;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
+  .repo{font:13px/1.4 Georgia,serif;color:var(--muted);text-decoration:none;border-bottom:1px solid #c8b9d6}
+  .repo:hover{color:var(--purple);border-color:var(--purple)}
+  h1{
+    margin:clamp(26px,5vw,52px) 0 0;max-width:19em;
+    font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;
+    font-size:clamp(36px,5.4vw,62px);font-weight:700;letter-spacing:.02em;line-height:1.18;
+  }
+  .lede{margin:18px 0 0;max-width:35em;font-size:clamp(15px,1.35vw,18px);line-height:1.85;color:#5f4d72}
+  .rule{margin:clamp(28px,4vw,46px) 0 clamp(22px,3vw,34px);height:1px;background:#cbbcd8}
+  .card{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:clamp(16px,3vw,40px);
+    text-decoration:none;color:inherit;padding:clamp(18px,2.6vw,30px);
+    border:1px solid #c9b7d9;border-radius:14px;background:#fdfbff;
+    box-shadow:0 1px 0 #fff inset,0 12px 30px -24px #5a3f78;
+    transition:border-color .18s,box-shadow .18s,transform .18s;
+  }
+  .card:hover,.card:focus-visible{border-color:#9a76bb;box-shadow:0 1px 0 #fff inset,0 18px 38px -26px #4e3468;transform:translateY(-2px)}
+  .card:focus-visible{outline:2px solid #815ba6;outline-offset:3px}
+  .card .tag{display:block;font:500 11px/1.4 Georgia,serif;letter-spacing:.2em;color:#9a7fb0;margin-bottom:10px}
+  .card h2{margin:0;font-family:"Songti SC","STSong",serif;font-size:clamp(21px,2.2vw,27px);font-weight:600;letter-spacing:.01em}
+  .card p{margin:8px 0 0;font-size:14px;line-height:1.7;color:var(--muted)}
+  .go{display:inline-flex;align-items:center;gap:10px;justify-self:end;white-space:nowrap;
+    padding:11px 18px;border-radius:999px;background:var(--purple);color:#fff;font-size:14px;letter-spacing:.03em}
+  .go svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .preview{display:flex;align-items:center;gap:8px;margin-top:18px}
+  .preview i{display:block;border-radius:2px;background:#d9c9e8}
+  .preview .tube{width:132px;height:26px;border:1px solid #bfa8d2;border-radius:4px;background:repeating-linear-gradient(90deg,#cdb7e0 0 3px,transparent 3px 9px),#f4eef9}
+  .preview .arrow{width:56px;height:1px;background:#b8a2c9;position:relative}
+  .preview .arrow::after{content:"";position:absolute;right:-1px;top:-3px;border-left:6px solid #b8a2c9;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent}
+  .preview .dot{width:12px;height:12px;border-radius:50%;background:#7752ac}
+  footer{margin-top:auto;padding-top:clamp(30px,6vw,64px);font-size:12.5px;line-height:1.7;color:#8d7c99}
+  @media(max-width:600px){
+    .card{grid-template-columns:1fr}
+    .go{justify-self:start;margin-top:6px}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="masthead">
+      <p class="eyebrow">Chemistry learning simulation</p>
+      <a class="repo" href="https://github.com/VVVHarry/chemistry-learning-simulation" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+    <h1>化学平衡<br>看得见，也推得动。</h1>
+    <p class="lede">一个可以亲手操作的化学平衡演示。拖动活塞改变压强，再回放每一次实验，看清平衡为什么向某个方向移动。</p>
+  </header>
+  <div class="rule"></div>
+  <main>
+    <a class="card" href="equilibrium-pressure.html">
+      <div>
+        <span class="tag">01 · EQUILIBRIUM</span>
+        <h2>压强对平衡的影响</h2>
+        <p>N₂O₄(g) ⇌ 2 NO₂(g)｜拖动活塞、观察分子数与压强、回放实验</p>
+        <div class="preview" aria-hidden="true">
+          <span class="dot"></span>
+          <span class="arrow"></span>
+          <span class="dot"></span><span class="dot"></span>
+        </div>
+      </div>
+      <span class="go">打开演示<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+    </a>
+  </main>
+  <footer>可离线使用：下载本页与演示文件，双击即可打开。</footer>
+</body>
+</html>
