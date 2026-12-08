@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>equilibrium pressure</title>
+<style>
+  :root{color-scheme:light;--ink:#42315e;--violet:#7752ac;--ash:#a49cab}
+  *{box-sizing:border-box}
+  html,body,main{margin:0;width:100%;height:100%;overflow:hidden}
+  body{display:flex;flex-direction:column;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
+  main{flex:1 1 0;height:auto;min-height:0;background:radial-gradient(ellipse at 43% 39%,#fcfaff 0%,#f5f1fc 54%,#ebe4f5 100%)}
+  #scene{height:100%;width:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+  text{font-family:"PingFang SC","Microsoft YaHei",sans-serif;fill:var(--ink)}
+  .chem,.numeral,.italic{font-family:Georgia,"Times New Roman",serif}
+  .italic{font-style:italic}.numeral{font-variant-numeric:lining-nums tabular-nums}
+  .hair{fill:none;stroke:#9d8aac;stroke-width:1.3}
+  .pmark text{fill:currentColor}
+  .particle{fill:#805ca5;color:#805ca5}
+  circle.leaving{fill:none;stroke:currentColor;stroke-width:2.15;stroke-dasharray:3.35 2.15}
+  .labelMove{transition:transform .18s ease-out}.restore *{transition:none!important}
+  #actuator{cursor:ew-resize;outline:none}
+  #actuator:focus-visible:not([aria-disabled=true]) .focusRing{opacity:1}
+  #actuator[aria-disabled=true]{cursor:default}
+  .focusRing{opacity:0;stroke:#8962bd;stroke-width:2;fill:none;stroke-dasharray:4 4}
+  #cancel{position:fixed;right:0;top:0;width:clamp(74px,8vw,112px);height:clamp(74px,8vw,112px);pointer-events:none;opacity:0;transform:scale(.85);transition:opacity .13s,transform .13s;display:grid;place-items:center}
+  #cancel.on{opacity:1;transform:scale(1)}
+  #cancel.armed circle{fill:#ffe8ea;stroke:#c73249;stroke-dasharray:none;stroke-width:2.4}
+  #cancel.armed path{stroke:#c73249;stroke-width:3.8}
+  #cancel svg{width:56%;height:56%;overflow:visible}
+  #hint{pointer-events:none;transition:opacity .15s}
+  #gripIntro{pointer-events:none}
+  #gripIntro text{fill:#fffbff;font-weight:600;font-size:24px;letter-spacing:1px}
+  @media(prefers-reduced-motion:no-preference){
+    #gripIntro .leftCue{animation:pointLeft 1.45s ease-in-out infinite alternate}
+    #gripIntro .rightCue{animation:pointRight 1.45s ease-in-out infinite alternate}
+    @keyframes pointLeft{to{transform:translateX(-8px)}}
+    @keyframes pointRight{to{transform:translateX(8px)}}
+  }
+  #board{transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+  @media(prefers-reduced-motion:reduce){#board,.labelMove,#cancel{transition-duration:.01s}}
+  #transport{flex:none;width:100%;display:grid;align-items:center;grid-template-columns:auto auto minmax(40px,1fr) auto auto;grid-template-areas:"play clip seek clock speed";gap:15px;
+    padding:8px max(18px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
+    border-top:1px solid #c4b6d0;background:#eae3f1;color:#513e68;font-size:13px}
+  #transport button,#transport select{font:inherit;color:inherit;min-height:36px;border:0;border-radius:5px;cursor:pointer}
+  #transport button:focus-visible,#transport select:focus-visible,#seek:focus-visible{outline:2px solid #815ba6;outline-offset:2px}
+  #transport :disabled{cursor:default;opacity:.52}
+  #play{grid-area:play;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#6f518b;color:#fff!important;min-width:92px;padding:0 14px}
+  #play svg{width:13px;height:13px;fill:currentColor}
+  #clips{grid-area:clip;width:133px;padding:0 4px;background:transparent}
+  #seek{grid-area:seek;width:100%;min-width:0;height:32px;margin:0;accent-color:#805ca1;cursor:pointer}
+  #clockReadout{grid-area:clock;font:13px/1.2 ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;color:#685770}
+  #speed{grid-area:speed;min-width:54px;background:#f6f1f9;border:1px solid #ccbfd6!important;font-variant-numeric:tabular-nums}
+  @media(max-width:600px){
+    #transport{grid-template-columns:auto minmax(64px,1fr) auto auto;grid-template-areas:"seek seek seek seek" "play clip clock speed";gap:0 8px;padding-top:0}
+    #clips{width:100%;min-width:0}#seek{height:26px}#play{min-width:66px;padding:0 8px}#clockReadout{font-size:11px}#speed{min-width:42px}
+  }
+</style>
+</head>
+<body>
+<main>
+<svg id="scene" viewBox="0 0 1440 840" xmlns="http://www.w3.org/2000/svg" aria-labelledby="name description">
+<title id="name">拖动活塞，观察气体平衡</title>
+<desc id="description">向左压缩或向右拉出活塞，松手后跟随小鸡观察。每个圆代表一个气体分子。上方显示器用固定点阵表示同一参考体积中的平均分子数。两支反向箭头依次连接初始压强、移动活塞后的压强和新平衡压强。若要撤销，拖到右上角的叉，待叉变红后在原处松手。也可聚焦活塞后用方向键移动，松键观察，Esc 撤销。实验完成后，可在底部选择实验回放、调速或拖动进度条定格；到达末尾即可继续拖动活塞。</desc>
+<defs>
+  <linearGradient id="glass" x2=".1" y2="1"><stop stop-color="#d9d0e9"/><stop offset=".17" stop-color="#f1ecf9"/><stop offset=".56" stop-color="#fbf8ff"/><stop offset="1" stop-color="#e5dcef"/></linearGradient>
+  <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#a99bb9"/><stop offset=".18" stop-color="#f5f0fb"/><stop offset=".36" stop-color="#dbd2e6"/><stop offset=".75" stop-color="#b3a4c4"/><stop offset="1" stop-color="#8b7e9f"/></linearGradient>
+  <linearGradient id="rim"><stop stop-color="#a897b8"/><stop offset=".3" stop-color="#f4edfc"/><stop offset=".56" stop-color="#d8cee4"/><stop offset="1" stop-color="#998aaa"/></linearGradient>
+  <linearGradient id="grip"><stop stop-color="#725491"/><stop offset=".35" stop-color="#ad8dca"/><stop offset=".55" stop-color="#baa0d0"/><stop offset="1" stop-color="#85649f"/></linearGradient>
+  <radialGradient id="feather" cx=".64" cy=".23" r=".84"><stop stop-color="#fffaf0"/><stop offset=".46" stop-color="#ffe5b6"/><stop offset=".8" stop-color="#e7bc91"/><stop offset="1" stop-color="#cf9d82"/></radialGradient>
+  <linearGradient id="tailSilk" x2=".9" y2=".65"><stop stop-color="#493b58"/><stop offset=".32" stop-color="#746182"/><stop offset=".56" stop-color="#a08ca6"/><stop offset=".75" stop-color="#756380"/><stop offset="1" stop-color="#55455e"/></linearGradient>
+  <linearGradient id="wingSilk" x2=".4" y2="1"><stop stop-color="#f6d3a1"/><stop offset=".48" stop-color="#d8a07c"/><stop offset="1" stop-color="#97728a"/></linearGradient>
+  <linearGradient id="bib" x2=".45" y2="1"><stop stop-color="#fff8e6"/><stop offset=".5" stop-color="#ffe7b9"/><stop offset="1" stop-color="#dda47b"/></linearGradient>
+  <radialGradient id="comb" cx=".38" cy=".25" r=".9"><stop stop-color="#f6ab9b"/><stop offset=".58" stop-color="#de827b"/><stop offset="1" stop-color="#b0636a"/></radialGradient>
+  <radialGradient id="iris"><stop offset=".52" stop-color="#875548"/><stop offset=".8" stop-color="#c49569"/><stop offset="1" stop-color="#685153"/></radialGradient>
+  <radialGradient id="blush"><stop stop-color="#e8a493" stop-opacity=".85"/><stop offset="1" stop-color="#edb8a3" stop-opacity="0"/></radialGradient>
+  <radialGradient id="groundShadow"><stop stop-color="#917692"/><stop offset=".6" stop-color="#ae96af"/><stop offset="1" stop-color="#ae96af" stop-opacity="0"/></radialGradient>
+  <g id="plume"><path d="M0 0C-12-11-17-29-12-46c3-11 10-20 17-22-4 9-3 17 0 27C12-19 10-7 0 0Z" fill="url(#tailSilk)" stroke="#66536e" stroke-width="1.2"/><path d="M0-4C0-21-9-38-1-57m.4 37-5-8m4 1 3-7m-6-6-3-7" stroke="#e6d5db" opacity=".78" fill="none" stroke-width=".73"/></g>
+  <g id="quill"><path d="M0 0C-1-6 8-8 12-4 23 2 30 12 38 24c-12-1-25-5-32-13C2 7 0 3 0 0Z" fill="url(#wingSilk)" stroke="#977875" stroke-width="1"/><path d="M4 0q11 8 30 21m-11-9-1-5m-5 1-5-1" stroke="#fbe0b4" stroke-width=".73" fill="none"/></g>
+  <g id="hackle"><path d="M0 0q5 1 9 11l-1-7m-4-2 2 5" fill="none" stroke="#bd8e78" stroke-width=".88"/></g>
+  <g id="coverts" fill="none" stroke="#ab8077" stroke-width=".85"><path d="M0 0q3 4 7 3m-2 3q3 4 7 3m-2-8q3 4 7 3"/></g>
+  <g id="servoFlag"><path d="M-12-25h24l-2 8-10 11-10-11Z" fill="currentColor" stroke="#fffaff" stroke-width="1.6"/><path d="M0-6v15" fill="none" stroke="currentColor" stroke-width="2.9"/><path d="M-5-19H5" stroke="#fffaff" stroke-width="1.7" stroke-linecap="round"/></g>
+  <pattern id="grid" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M19 0H0V19" fill="none" stroke="#af9cbd" stroke-width=".65" opacity=".28"/></pattern>
+  <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse"><path d="m-1 1 2-2m-1 6 5-5m-1 6 2-2" stroke="#776485" opacity=".42" stroke-width=".8"/></pattern>
+  <pattern id="ticks" width="12" height="9" patternUnits="userSpaceOnUse"><path d="M0 0v5" stroke="#887596" stroke-width="1.5"/></pattern>
+  <pattern id="grain" width="13" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="7" r=".65" fill="#a093ac" opacity=".29"/></pattern>
+  <g id="foot"><path d="m-17 0-4 13-9 5v5h60v-5l-9-5-4-13z" fill="url(#metal)" stroke="#776883" stroke-width="1.5"/><path d="M-26 18h52" class="hair"/></g>
+  <g id="screw"><circle r="3" fill="#e4dceb" stroke="#7e6f8c"/><path d="m-1.3 1.3 2.6-2.6" stroke="#746482"/></g>
+  <marker id="tip" markerUnits="userSpaceOnUse" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="9" markerHeight="8" orient="auto"><path d="M1 1l6 3-6 3" stroke="#987bb6" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  <marker id="returnTip" markerUnits="userSpaceOnUse" viewBox="0 0 10 9" refX="9" refY="4.5" markerWidth="10" markerHeight="9" orient="auto"><path d="m0 0 10 4.5L0 9l2-4.5z" fill="#8056a9"/></marker>
+  <g id="corners" fill="none" stroke="#8766a7" stroke-width="2"><path d="M0 13V0h13m114 0h13v13m0 70v13h-13m-114 0H0V83"/></g>
+</defs>
+<g id="board">
+  <g id="equation">
+    <circle cx="284" cy="179" r="11" class="particle"/>
+    <text x="327" y="199" class="chem" font-size="59">N<tspan dy="10" font-size="35">2</tspan><tspan dy="-10">O</tspan><tspan dy="10" font-size="35">4</tspan><tspan dy="-10" font-size="27" font-style="italic"> (g)</tspan></text>
+    <path d="M556 169h336l-14-8m14 28H556l14 8" stroke="#594569" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="position"><path id="dotLink" fill="none" stroke="#8d66b0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><use id="oldDot" href="#servoFlag" color="#a49bab"/><use id="newDot" href="#servoFlag" color="#744798"/></g>
+    <circle cx="939" cy="179" r="11" class="particle"/><circle cx="971" cy="179" r="11" class="particle"/>
+    <text x="1008" y="199" class="chem" font-size="59">2 NO<tspan dy="10" font-size="35">2</tspan><tspan dy="-10" font-size="27" font-style="italic"> (g)</tspan></text>
+    <g id="pressureRow" transform="translate(724 91)" text-anchor="middle">
+      <text id="pLabel" class="labelMove italic" font-size="24">P =</text>
+      <path id="pAB" fill="none" stroke="#aa94ba" stroke-width="1.7" marker-end="url(#tip)"/>
+      <path id="pTurn" fill="none" stroke="#aa94ba" stroke-width="1.4"/>
+      <path id="pBC" fill="none" stroke="#8056a9" stroke-width="2.3" marker-end="url(#returnTip)"/>
+    </g>
+    <g id="countRow" transform="translate(724 254)" text-anchor="middle">
+      <text class="labelMove" font-size="17" fill="#796389">分子数</text>
+      <path fill="none" stroke="#987bb6" stroke-width="1.5" marker-end="url(#tip)"/>
+      <text class="figure numeral" font-size="36"></text><text class="figure numeral" font-size="36"></text>
+    </g>
+  </g>
+  <g id="apparatus">
+    <path d="M52 572H935m-845 4h764" class="hair" opacity=".5"/>
+    <use href="#foot" x="139" y="547"/><use href="#foot" x="841" y="547"/>
+    <path d="M76 329H875V541H76z" fill="#eae4f1" stroke="#756482" stroke-width="2"/>
+    <path d="M76 329H875V541H76z" fill="url(#grain)"/>
+    <rect id="gas" x="84" y="330" height="210" fill="url(#glass)"/>
+    <rect id="gasGrid" x="84" y="330" height="210" fill="url(#grid)"/>
+    <path d="M86 335h778M86 536h778" fill="none" stroke="#fff" opacity=".65" stroke-width="2"/>
+    <g id="chamberDots" class="particle"/>
+    <g fill="url(#metal)" stroke="#786884" stroke-width="1.5">
+      <path d="M72 319h808v11H72zM72 540h808v11H72z"/>
+      <path d="m62 319 7-6h13v244H69l-7-6z" fill="url(#rim)"/>
+      <path d="M869 319h12v232h-12z" fill="url(#rim)"/>
+    </g>
+    <rect x="88" y="321" width="777" height="7" fill="url(#ticks)"/>
+    <path d="M68 320v230m12-233v236" class="hair"/><path d="M86 543h781" stroke="#fdfaff" stroke-width="2"/>
+    <path d="M64 338h16m-16 4h16m-16 190h16m-16 4h16m791-198h8m-8 4h8m-8 190h8m-8 4h8" stroke="#9585a1" fill="none"/>
+    <path d="M88 548h776" stroke="#a395ae" stroke-dasharray="1 3"/>
+    <use href="#screw" x="73" y="325"/><use href="#screw" x="73" y="546"/><use href="#screw" x="875" y="325"/><use href="#screw" x="875" y="546"/>
+    <g id="actuator" role="slider" tabindex="0" aria-label="活塞，向左压缩或向右拉出" aria-orientation="horizontal" aria-disabled="false">
+      <title>左右拖动，松手观察</title>
+      <!-- A broad invisible grip includes the shaft and the plunger face. -->
+      <rect x="-12" y="323" width="49" height="225" fill="transparent"/>
+      <rect x="12" y="403" width="153" height="65" rx="17" fill="transparent"/>
+      <rect x="17" y="428" width="128" height="14" rx="3" fill="url(#metal)" stroke="#766083" stroke-width="1.6"/>
+      <path d="M27 431h106" stroke="#fffcff" stroke-width="1.5"/>
+      <path d="M29 429h9v12h-9zM123 427h6v16h-6z" fill="url(#rim)" stroke="#84728e" stroke-width="1"/>
+      <path d="M39 439h82" stroke="#897899" stroke-width=".8"/>
+      <rect x="0" y="330" width="23" height="210" rx="2" fill="url(#rim)" stroke="#665274" stroke-width="1.8"/>
+      <path d="M3 332v206m15-206v206" stroke="#806b91" stroke-width="3"/><path d="M7 334h7v202H7z" fill="url(#hatch)"/>
+      <rect x="132" y="401" width="22" height="68" rx="8" fill="url(#grip)" stroke="#644c77" stroke-width="1.8"/>
+      <path d="M137 411v48m5-49v50m5-48v46" fill="none" stroke="#735b88" stroke-width="1.3"/>
+      <rect class="focusRing" x="125" y="394" width="36" height="82" rx="12"/>
+      <path id="hint" d="M119 486h46m-39-5-7 5 7 5m32-10 7 5-7 5" fill="none" stroke="#8d719f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g id="gripIntro" aria-hidden="true">
+        <rect x="124" y="393" width="38" height="84" rx="13" fill="none" stroke="#78529a" stroke-width="2.5" stroke-dasharray="5 4"/>
+        <path d="M83 345h120q8 0 8 8v24q0 8-8 8h-52l-8 9-8-9H83q-8 0-8-8v-24q0-8 8-8Z" fill="#6a4887"/>
+        <text x="143" y="374" text-anchor="middle">左右拖动</text>
+        <g fill="none" stroke="#8053a1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path class="leftCue" d="M117 414H91l8-6m-8 6 8 6"/><path class="rightCue" d="M169 414h26l-8-6m8 6-8 6"/>
+        </g>
+      </g>
+    </g>
+    <g id="sourceFrame" transform="translate(86 334)" pointer-events="none">
+      <rect width="140" height="96" rx="2" fill="#b68fdd" fill-opacity=".055" stroke="#ab8abe" stroke-width="1" stroke-dasharray="3 5"/>
+      <use href="#corners"/>
+    </g>
+  </g>
+  <path id="leader" fill="none" stroke="#ac8fbe" stroke-width="1.25" stroke-dasharray="3.5 5" pointer-events="none"/>
+  <g id="lens" pointer-events="none">
+    <rect id="tvFlashFrame" x="-25" y="-25" width="335" height="251" rx="23" fill="none" stroke="#cb304c" stroke-width="2.6" opacity="0" aria-hidden="true"/>
+    <path d="M119 176h37l6 29 32 5q5 2 4 7H77q-1-5 4-7l32-5z" fill="url(#metal)" stroke="#82718f" stroke-width="1.6"/>
+    <path d="M79 213h117" class="hair"/>
+    <rect x="-16" y="-16" width="317" height="203" rx="17" fill="url(#rim)" stroke="#796986" stroke-width="1.8"/>
+    <rect x="-12" y="-12" width="309" height="195" rx="14" fill="#ded4ea" stroke="#a18cae"/>
+    <rect x="-3" y="-3" width="269" height="155" rx="8" fill="#bcaacb" stroke="#967da8" stroke-width="1.5"/>
+    <rect width="263" height="149" rx="6" fill="#fbf8ff"/>
+    <g id="screenDots" class="particle"/>
+    <path d="M276 26h9m-9 5h9m-9 5h9m-9 5h9m-9 5h9m-9 5h9m-9 5h9" fill="none" stroke="#9f8aaf" stroke-linecap="round" stroke-width="2"/>
+    <circle cx="279" cy="142" r="2.8" fill="#82639c"/>
+    <text x="7" y="175" font-size="14" fill="#816d8e" letter-spacing="1.5">等体积点阵</text>
+    <text id="localCount" x="257" y="175" font-size="17" text-anchor="end"></text>
+  </g>
+</g>
+<!-- One thought, including its two observations, stays with the chicken. -->
+<g id="story" pointer-events="none" visibility="hidden">
+  <g id="thoughtPlacement"><g id="thought">
+    <circle cx="571" cy="359" r="5" fill="#fffcff" stroke="#b6a2c6"/><circle cx="557" cy="343" r="8" fill="#fffcff" stroke="#b6a2c6"/>
+    <rect x="9" y="1" width="644" height="330" rx="32" fill="#fefbff" stroke="#b9a3c9" stroke-width="1.7"/>
+    <g text-anchor="middle">
+      <text id="question" x="331" y="34" font-size="23" font-weight="550"></text>
+      <g id="beforeFrame" transform="translate(126 48)"/><g id="afterFrame" transform="translate(393 48)"/>
+      <path d="M298 87h64l-9-5m9 5-9 5" stroke="#9b7db2" fill="none" stroke-width="1.8"/>
+      <text id="beforeCount" x="198" y="150" font-size="15" fill="#897493"></text><text id="afterCount" x="465" y="150" font-size="15" fill="#897493"></text>
+      <text id="reason" x="331" y="182" font-size="21"></text><text id="inference" x="331" y="214" font-size="23" font-weight="550"></text>
+      <g id="resultFrames"><g id="reactionBefore" transform="translate(126 230)"/><path d="M298 269h64l-9-5m9 5-9 5" fill="none" stroke="#9371aa" stroke-width="1.8"/><g id="reactionAfter" transform="translate(393 230)"/></g>
+    </g>
+  </g></g>
+</g>
+  <g id="birdPlacement" pointer-events="none"><ellipse id="shadow" cy="5" rx="65" ry="7.5" fill="url(#groundShadow)" opacity=".24"/>
+    <g id="bird" stroke="#715363" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="#996c5b" stroke-width="4"><path d="m-17-26 1 25-11 5m11-5 12 6m-12-6-1 8M15-24l-2 23 12 5M13-1 3 4m10-5 2 8"/></g>
+      <g fill="none" stroke="#e7b47c" stroke-width="1.8"><path d="m-17-23 1 20-10 6m10-6 10 6m20-25-1 19 10 5m-10-5-9 5"/></g>
+      <path d="m-19-18 4 1m-4 4 4 1m-4 4 4 1m27-12 4 1m-4 4 4 1m-4 4 4 1m-45 13-3 2m55-1 4 1" fill="none" stroke="#8e6659" stroke-width="1"/>
+      <g id="tail"><use href="#plume" transform="translate(-30 -62) rotate(-54) scale(1.08 .83)"/><use href="#plume" transform="translate(-34 -63) rotate(-40) scale(1.05 .95)"/><use href="#plume" transform="translate(-34 -65) rotate(-24) scale(1.05 .97)"/><use href="#plume" transform="translate(-27 -65) rotate(-9) scale(.87 .91)"/><use href="#plume" transform="translate(-29 -55) rotate(-52) scale(.79 .63)"/></g>
+      <path d="M-55-61c-2-19 12-35 32-40 15-4 30-2 42-11 23-5 47 22 46 48-1 28-20 46-44 50-26 5-54-2-67-23-5-8-8-15-9-24z" fill="url(#feather)"/>
+      <path d="M-42-80q10-16 29-17m-22 64q13 17 37 17" stroke="#fff1cf" stroke-width="1.8" fill="none" opacity=".85"/>
+      <g><use href="#coverts" transform="translate(-34 -79) rotate(-18)"/><use href="#coverts" transform="translate(-18 -88) rotate(-18)"/><use href="#coverts" transform="translate(-29 -38) rotate(12)"/><use href="#coverts" transform="translate(-8 -32) rotate(-3)"/><use href="#coverts" transform="translate(18 -45) rotate(-22)"/><use href="#coverts" transform="translate(27 -59) rotate(-24)"/></g>
+      <path d="M-30-28q17 12 38 10m13-4q10-3 17-10m-77-44q8-13 22-16" fill="none" stroke="#c19683" stroke-width="1"/>
+      <g id="neck">
+        <path d="M17-134q-15-9-9-18 5-6 14 1-3-16 6-18 9-2 12 15 6-13 13-8 8 6-3 24z" fill="url(#comb)"/>
+        <path d="M12-150q-1-3 2-3m11-6q0-6 4-6m15 6q3-4 5-3" fill="none" stroke="#ffcfb7" stroke-width="1.55"/>
+        <path d="M18-147q3 4 6 5m5-12 4 9m9-7-2 6" fill="none" stroke="#b36066" stroke-width="1.1"/>
+        <path d="M-5-79c13-13 13-24 15-38 2-19 14-29 28-29 16-1 28 11 28 26 0 11-5 17-9 24 1 7 5 12 7 16-5 0-9-1-13-4 2 5 1 9 0 12-6-1-11-5-14-9-1 5-3 9-6 11-5-1-9-5-12-9-2 2-4 5-8 6l-4-8c-5 3-8 3-12 2Z" fill="url(#bib)"/>
+        <g><use href="#hackle" transform="translate(15 -110) rotate(21)"/><use href="#hackle" transform="translate(20 -104) rotate(17)"/><use href="#hackle" transform="translate(15 -98) rotate(26)"/><use href="#hackle" transform="translate(29 -100) rotate(7)"/><use href="#hackle" transform="translate(24 -91) rotate(17)"/><use href="#hackle" transform="translate(35 -92) rotate(-4)"/><use href="#hackle" transform="translate(43 -95) rotate(-16)"/><use href="#hackle" transform="translate(6 -88) rotate(34)"/></g>
+        <path d="M57-108q12 6 7 18-5 9-12 1-4-8 0-15z" fill="url(#comb)"/><path d="M55-101q-3 7 1 11" fill="none" stroke="#ffbdad" stroke-width="1.3"/>
+        <g id="jaw"><path d="m58-113 17 1-15 10z" fill="#e9a264"/></g><path d="m56-113 7-9 16 10-20 3z" fill="#f7bf76"/>
+        <path d="m63-118 9 4m-10 2 10-.8" fill="none" stroke="#fff1b9" stroke-width="1.2"/><ellipse cx="64" cy="-117" rx="1.4" ry=".8" fill="#765c52" stroke="none"/>
+        <path d="M34-124q3-11 12-11m-4 20q7 1 11-4" fill="none" stroke="#d7af93" stroke-width="1.1"/>
+        <g id="eye"><path d="M37-124c1-5 5-8 10-7 4 .4 7 4 7 8-1 4-5 6-10 6-4 0-7-3-7-7Z" fill="#fff8e7" stroke="#826568" stroke-width="1.35"/><circle cx="46" cy="-124" r="5.7" fill="url(#iris)" stroke="none"/><circle id="pupil" cx="47" cy="-125" r="3.8" fill="#423544" stroke="none"/><circle cx="48.4" cy="-126.5" r="1.55" fill="#fff" stroke="none"/><circle cx="44.6" cy="-121.6" r=".6" fill="#fcdaab" stroke="none"/></g>
+        <path d="M38-135q5-3 11-.7" stroke="#8b6864" fill="none" stroke-width="1.6"/><ellipse cx="39" cy="-112" rx="10" ry="6" fill="url(#blush)" stroke="none"/>
+      </g>
+      <g id="wing"><path d="M13-69c2 10-6 24-20 30-13 6-29 6-43 1 8-8 10-21 23-33 14-12 36-12 40 2Z" fill="url(#wingSilk)" stroke-width="1.65"/>
+        <g transform="translate(7 -62) scale(-1 1) rotate(-7)"><use href="#quill" transform="translate(-2 3) rotate(1) scale(1.24 .78)"/><use href="#quill" transform="translate(-3 -2) rotate(1) scale(1.15 .9)"/><use href="#quill" transform="translate(-2 -6) rotate(4) scale(.99 .91)"/></g>
+        <path d="M12-69c0-8-8-13-17-12-12 1-21 8-27 18q2 4 7 2 1 4 7 2 2 4 8 0 4 3 8-1 6 0 10-5z" fill="#edc99e" stroke="#a78175" stroke-width="1"/>
+        <g fill="none" stroke="#ac826e" stroke-width="1"><path d="M3-76q-2 5-7 4m-2-4q-2 5-7 5m-3-3q-1 5-6 6M0-69q-2 5-7 4m-3-4q-2 6-6 5"/></g>
+      </g>
+    </g>
+  </g>
+</svg>
+<div id="cancel" aria-hidden="true"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="26.5" fill="#fbf8fe" stroke="#aa90bb" stroke-width="1.5" stroke-dasharray="3 3"/><path d="m21 21 18 18m0-18L21 39" fill="none" stroke="#846399" stroke-width="2.7" stroke-linecap="round"/></svg></div>
+</main>
+<footer id="transport" aria-label="实验回放控制条">
+  <button id="play" type="button" disabled aria-label="开始回放"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="playIcon" d="M3 1.5 14 8 3 14.5Z"/></svg><span id="playLabel">回放</span></button>
+  <select id="clips" aria-label="选择已完成的实验" disabled><option value="">暂无实验</option></select>
+  <input id="seek" type="range" min="0" max="1" value="0" step="any" aria-label="回放进度，拖动可定格" title="拖动到任意位置，松手定格" disabled>
+  <output id="clockReadout" for="seek" aria-live="off">0:00.0 / 0:00.0</output>
+  <button id="speed" type="button" aria-label="播放速度：1 倍" disabled>1×</button>
+</footer>
+<script>
+(() => {
+  'use strict';
+  const $=id=>document.getElementById(id), svg=$('scene'), handle=$('actuator'), ns=svg.namespaceURI;
+  const make=(tag,attrs,parent)=>{const e=document.createElementNS(ns,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e};
+  const set=(el,k,v)=>{if(el.getAttribute(k)!==String(v))el.setAttribute(k,v)};
+  const txt=(el,v)=>{if(el.textContent!==String(v))el.textContent=v};
+  const opacity=(el,n)=>set(el,'opacity',n.toFixed(3));
+  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+  const ease=x=>(x=clamp(x),x*x*(3-2*x)), PI=Math.PI;
+  const R=x=>+x.toFixed(3),RED='#cb304c';
+  const L=84,T=330,H=210,UNITS=368,START_D=104,START_W=518,START_N=UNITS-START_D,EPS=.9;
+  // Equilibrium calibration: Kc ∝ d V / (M−2d)². The drawing needs integer
+  // molecules; the piston position and the pressure readout are continuous.
+  const widthFor=d=>START_W*((UNITS-2*d)/(UNITS-2*START_D))**2*START_D/d;
+  const stops=Array.from({length:8},(_,i)=>({d:92+4*i,w:widthFor(92+4*i)}));
+  const minW=stops.at(-1).w,maxW=stops[0].w;
+  const pressure=(w,n)=>n/START_N*START_W/w, dot=d=>724-154*Math.tanh((d-START_D)/17.2);
+  // The monitor is a fixed-volume density diagram, not a literal crop. Its
+  // reference volume gives 144 evenly spaced dots initially and fits even
+  // at full compression. The small bracket on the chamber is schematic.
+  const sampleMean=(n,w)=>144*pressure(w,n);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let mode='idle',drag=null,run=null,history=null,frame=0,lastStamp=null,portrait=false;
+  const recordings=[],speeds=[.5,1,1.5,2];
+  let selected=-1,playhead=0,rolling=false,speedIndex=1;
+  let picturedClip=null,geometryClip=null,geometryFraction=-1;
+  let W=START_W,D=START_D,screenN=Math.round(sampleMean(START_N,START_W));
+  // Nested regular lattices: every site has a permanent identity. Successive
+  // vacancies are spread over the field, rather than hollowing out an edge.
+  function dispersed(cols,rows){
+    const pool=Array.from({length:cols*rows},(_,i)=>{
+      const c=i%cols,r=Math.floor(i/cols);let tie=0;
+      for(let bit=0;bit<5;bit++){const x=(c>>bit)&1,y=(r>>bit)&1;tie=tie*4+2*(x^y)+y}
+      return {c,r,tie,distance:Infinity};
+    }),out=[];
+    let next=2+2*cols;
+    while(pool.length){
+      const p=pool.splice(next,1)[0];out.push(p);next=0;
+      for(let i=0;i<pool.length;i++){
+        const q=pool[i],x=Math.abs(q.c-p.c),y=Math.abs(q.r-p.r);
+        q.distance=Math.min(q.distance,Math.min(x,cols-x)**2+Math.min(y,rows-y)**2);
+        if(q.distance>pool[next].distance||(q.distance===pool[next].distance&&q.tie<pool[next].tie))next=i;
+      }
+    }return out;
+  }
+  const base=dispersed(24,11).reverse().map(({c,r})=>({x:(c+.5)/24,y:(r+.5)/11}));
+  const gaps=dispersed(23,10).map(({c,r})=>({x:(c+1)/24,y:(r+1)/11}));
+  const tubeSites=base.concat(gaps).slice(0,UNITS);
+  const tvGrid=(cols,rows,ox,oy,reverse=false)=>{
+    const a=dispersed(cols,rows);if(reverse)a.reverse();
+    return a.map(({c,r})=>({x:7+(c+ox)*249/16,y:5+(r+oy)*139/9}));
+  };
+  const tvSites=tvGrid(16,9,.5,.5,true).concat(tvGrid(15,8,1,1),tvGrid(15,9,1,.5),tvGrid(16,8,.5,1));
+  function dotBank(id,sites,r,tube=false){
+    const nodes=sites.map(p=>make('circle',{cx:R(tube?L+p.x*START_W:p.x),cy:R(tube?T+p.y*H:p.y),r,opacity:0},$(id)));
+    let width=START_W,last='';
+    return {
+      width(w){if(!tube||w===width)return;width=w;nodes.forEach((e,i)=>set(e,'cx',R(L+sites[i].x*w)))},
+      place(i,p){
+        sites[i]=p;set(nodes[i],'cx',R(L+width*p.x));set(nodes[i],'cy',R(T+H*p.y));
+      },
+      draw(from,to=from,changed=1,flashing=false){
+        const key=`${from}/${to}/${changed}/${flashing}`;if(last===key)return;last=key;
+        const lo=Math.min(from,to),hi=Math.max(from,to);
+        nodes.forEach((e,i)=>{
+          set(e,'opacity',i<lo?1:i<hi?changed:0);
+          const pulse=flashing&&i>=lo&&i<hi;
+          e.classList.toggle('leaving',pulse&&to<from);
+          set(e,'color',pulse?RED:'inherit');set(e,'fill',pulse?RED:'inherit');
+        });
+      }
+    };
+  }
+  const screenRadius=3.6;
+  const tube=dotBank('chamberDots',tubeSites,3.3,true),tv=dotBank('screenDots',tvSites,screenRadius);
+  // Insert only in open gaps. After the six blinks, choose a single-pitch
+  // lattice and minimize total squared travel with a one-to-one assignment.
+  function addInGaps(n0,n1,w){
+    for(let i=n0;i<n1;i++){
+      let best=null,space=-1;
+      for(let r=0;r<23;r++)for(let c=0;c<49;c++){
+        const q={x:(c+.5)/49,y:(r+.5)/23};
+        let nearest=4*Math.min((q.x*w)**2,((1-q.x)*w)**2,(q.y*H)**2,((1-q.y)*H)**2);
+        for(let j=0;j<i&&nearest>space;j++){const p=tubeSites[j];nearest=Math.min(nearest,((p.x-q.x)*w)**2+((p.y-q.y)*H)**2)}
+        if(nearest>space){space=nearest;best=q}
+      }tube.place(i,best);
+    }
+  }
+  function fitLattice(n,w){
+    let rows=1,pitch=0;
+    for(let r=1;r<=n;r++){
+      const s=Math.min(H/r,w/Math.ceil(n/r));
+      if(s>pitch){rows=r;pitch=s}
+    }
+    const out=[];
+    for(let r=0;r<rows;r++){
+      const cols=Math.round((r+1)*n/rows)-Math.round(r*n/rows);
+      for(let c=0;c<cols;c++)out.push({x:.5+(c-(cols-1)/2)*pitch/w,y:.5+(r-(rows-1)/2)*pitch/H});
+    }return out;
+  }
+  function closestAssignment(source,target,w){
+    const n=source.length,size=n+1,cost=new Float64Array(n*n);
+    source.forEach((p,i)=>target.forEach((q,j)=>cost[i*n+j]=((p.x-q.x)*w)**2+((p.y-q.y)*H)**2));
+    const u=new Float64Array(size),v=new Float64Array(size),owner=new Int32Array(size),via=new Int32Array(size);
+    const slack=new Float64Array(size),seen=new Uint8Array(size);
+    for(let i=1;i<=n;i++){
+      owner[0]=i;let j=0;slack.fill(Infinity);seen.fill(0);
+      do{
+        seen[j]=1;const who=owner[j];let delta=Infinity,next=0;
+        for(let k=1;k<=n;k++)if(!seen[k]){
+          const d=cost[(who-1)*n+k-1]-u[who]-v[k];
+          if(d<slack[k]){slack[k]=d;via[k]=j}
+          if(slack[k]<delta){delta=slack[k];next=k}
+        }
+        for(let k=0;k<=n;k++)if(seen[k]){u[owner[k]]+=delta;v[k]-=delta}else slack[k]-=delta;
+        j=next;
+      }while(owner[j]!==0);
+      do{const k=via[j];owner[j]=owner[k];j=k}while(j!==0);
+    }
+    const out=Array(n);for(let j=1;j<=n;j++)out[owner[j]-1]=target[j-1];return out;
+  }
+  function chamber(w){
+    W=w;set($('gas'),'width',R(w));set($('gasGrid'),'width',R(w));set(handle,'transform',`translate(${R(L+w)} 0)`);
+    set(handle,'aria-valuenow',Math.round(w));set(handle,'aria-valuetext',`相对体积 ${(w/START_W).toFixed(2)}`);
+  }
+  function stationary(w,n,screen){
+    chamber(w);tube.width(w);tube.draw(n);tv.draw(screen);txt($('localCount'),`≈ ${screen} 个`);
+  }
+  // The readings occupy fixed endpoints; progress changes only the arrow length.
+  function reading(id){
+    const [label,arrow,old,now]=$(id).children;
+    const mark=(e,value,x,y,scale,color,alpha)=>{
+      txt(e,value);e.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+      e.style.fill=color;e.style.opacity=alpha;
+    };
+    function single(v){
+      old.style.opacity=0;opacity(arrow,0);label.style.transform='translate(-60px,0px)';
+      mark(now,v,13,0,1,'var(--violet)',1);
+    }
+    function pair(a,b,dir,u=1,started=true){
+      label.style.transform='translate(-146px,0px)';
+      mark(old,a,-73*dir,0,.74,'var(--ash)',1);
+      mark(now,b,76*dir,0,1.06,'var(--violet)',started?1:0);
+      set(arrow,'d',`M${-37*dir} -10h${R(76*dir*u)}`);opacity(arrow,u>0?1:0);
+    }return {single,pair};
+  }
+  const nRow=reading('countRow');
+  // Keep B at the turn: the two lanes are parallel and point in opposite
+  // directions. The return lane previews the endpoint with the reaction pointer.
+  const marks=Array.from({length:3},()=>{
+    const g=make('g',{class:'pmark'},$('pressureRow'));
+    return {g,v:make('text',{class:'numeral','font-size':44},g)};
+  });
+  function drawP(a,b=null,c=null,u=1){
+    const values=[a,b,c].filter(v=>v!==null);
+    let digits=2;
+    while(digits<6&&new Set(values.map(v=>v.toFixed(digits))).size<new Set(values).size)digits++;
+    const slope=b===null?0:Math.sign(b-a)*-.14;
+    function mark(i,name,v,x,y,s,colour){
+      const m=marks[i];set(m.g,'visibility',v===null?'hidden':'visible');if(v===null)return;
+      const str=v.toFixed(digits);txt(m.v,str);
+      m.g.style.transform=`translate(${R(x)}px,${R(y)}px) scale(${R(s)})`;m.g.style.color=colour;
+      set(m.g,'data-stage',name||'A');set(m.g,'aria-label',`${({B:'移动活塞后的压强',C:'新平衡压强'})[name]||'初始压强'} ${str}`);
+    }
+    if(b===null){
+      mark(0,'',a,11,12,1.06,'var(--violet)');mark(1,'B',null);mark(2,'C',null);
+    }else{
+      mark(0,'A',a,-107,-4-40*slope,.75,'#968b9e');
+      mark(1,'B',b,152,9+90*slope,.88,c===null?'#765398':'#8c769c');
+      mark(2,'C',c,-64,42-15*slope,1.12,'#704394');
+    }
+    $('pLabel').style.transform=`translate(${b===null?-65:-205}px,${b===null?12:0}px)`;
+    set($('pAB'),'d',`M-49 -15l112 ${112*slope}`);opacity($('pAB'),b===null?0:1);
+    set($('pTurn'),'d',`M68 ${-15+112*slope}h5q6 0 6 6v21q0 6-6 6h-8`);
+    opacity($('pTurn'),c===null?0:1);
+    set($('pBC'),'d',`M65 ${18+112*slope}l${R(-55*u)} ${R(-55*slope*u)}`);
+    opacity($('pBC'),c!==null&&u>0?1:0);
+  }
+  function dots(d0,d1,reveal,solo=false,travel=1){
+    const a=dot(d0),dest=dot(d1),x=a+(dest-a)*travel,s=Math.sign(dest-a),length=Math.abs(x-a);
+    set($('oldDot'),'transform',`translate(${R(a)} 179) scale(.62)`);opacity($('oldDot'),solo?0:1);
+    set($('newDot'),'transform',`translate(${R(x)} 179)`);opacity($('newDot'),solo?1:reveal);
+    const end=x-s*Math.min(3,length*.16),head=Math.min(6,length*.3);
+    set($('dotLink'),'d',`M${R(a)} 179H${R(end)}m${R(-s*head)} ${R(-head*.55)}l${R(s*head)} ${R(head*.55)} ${R(-s*head)} ${R(head*.55)}`);
+    opacity($('dotLink'),!solo&&length>0?reveal:0);
+  }
+  function idle(){
+    const n=UNITS-D;stationary(W,n,screenN);
+    if(history){
+      const {w,d}=history,dir=Math.sign(D-d);
+      drawP(pressure(w,UNITS-d),pressure(W,UNITS-d),pressure(W,n));
+      nRow.pair(UNITS-d,n,-dir);dots(d,D,1);
+    }else{drawP(pressure(W,n));nRow.single(n);dots(D,D,1,true)}
+    opacity($('tvFlashFrame'),0);set(handle,'aria-disabled','false');$('hint').style.opacity=1;
+    set($('gripIntro'),'visibility',recordings.length?'hidden':'visible');restBoard();restBird();syncTransport();
+  }
+  function restBird(){
+    set($('bird'),'transform','');set($('neck'),'transform','rotate(-4 13 -56)');set($('wing'),'transform','');
+    set($('jaw'),'transform','');set($('eye'),'transform','');opacity($('bird'),1);opacity($('shadow'),.24);
+  }
+  function targetState(w,start){
+    const dir=Math.sign(start.w-w),n=UNITS-start.d;
+    // Whole-particle resolution: never let a single drawn event undo more
+    // pressure than the volume change caused. Keep sites for future strokes.
+    const cap=Math.max(1,Math.floor(n*Math.abs(w/start.w-1)-1e-8));
+    const limit=dir>0?UNITS/2:0,available=Math.abs(limit-start.d);
+    const reserve=Math.abs(w-(dir>0?minW:maxW))>EPS?1:0;
+    const max=Math.min(cap,Math.max(1,available-reserve));
+    let chosen=start.d+dir,score=Infinity;
+    for(let k=1;k<=max;k++){
+      const d=start.d+dir*k,err=Math.abs(widthFor(d)-w);
+      if(err<score){chosen=d;score=err}
+    }
+    return {w,d:chosen};
+  }
+  function snapshot(id,n,next=n){
+    const g=$(id);g.replaceChildren();
+    make('rect',{x:-3,y:-3,width:150,height:88,rx:6,fill:'#f4eff9',stroke:'#bba6cb'},g);
+    const field=make('g',{transform:'scale(.548)',class:'particle'},g);
+    tvSites.slice(0,n).forEach((p,i)=>{
+      const circle=make('circle',{cx:R(p.x),cy:R(p.y),r:screenRadius},field);
+      if(i>=next)circle.classList.add('leaving');
+    });
+  }
+  function begin(id,x){
+    if(mode!=='idle')return false;
+    const n=UNITS-D;drag={id,x,w:W,d:D,screen:screenN,hist:history,moved:false,pressedAt:performance.now()};mode='held';
+    drawP(pressure(W,n));nRow.single(n);dots(D,D,1,true);
+    set($('gripIntro'),'visibility','hidden');$('hint').style.opacity=0;$('cancel').classList.add('on');syncTransport();return true;
+  }
+  function move(w){
+    if(!drag)return;w=clamp(w,minW,maxW);
+    const compress=w<drag.w,room=compress?drag.w-minW:maxW-drag.w;
+    const available=compress?UNITS/2-drag.d:drag.d;
+    const n=UNITS-D,minStroke=Math.max(3,drag.w/n*1.04,room/Math.max(1,available));
+    if(!available||Math.abs(w-drag.w)<Math.min(room,minStroke)-1e-6||room<drag.w/n)w=drag.w;
+    const sample=compress?Math.ceil(sampleMean(n,w)):Math.floor(sampleMean(n,w));
+    if(sample===drag.screen)w=drag.w;
+    if(Math.abs(w-drag.w)>EPS)drag.moved=true;
+    if(Math.abs(w-drag.w)<=EPS){
+      stationary(drag.w,n,drag.screen);screenN=drag.screen;drawP(pressure(drag.w,n));mode='held';return;
+    }
+    screenN=sample;
+    stationary(w,n,screenN);mode='drag';drawP(pressure(drag.w,n),pressure(w,n));
+  }
+  function releaseCapture(id){
+    if(typeof id==='number'&&handle.hasPointerCapture(id))handle.releasePointerCapture(id);
+    $('cancel').classList.remove('on','armed');
+  }
+  function rollback(){
+    if(!drag)return;
+    const saved=drag;drag=null;mode='idle';releaseCapture(saved.id);
+    W=saved.w;D=saved.d;screenN=saved.screen;history=saved.hist;
+    svg.classList.add('restore');idle();svg.getBoundingClientRect();svg.classList.remove('restore');
+  }
+  function commit(){
+    if(!drag)return;
+    if(!drag.moved||Math.abs(W-drag.w)<=EPS){rollback();return}
+    const gesture=drag,old={w:gesture.w,d:gesture.d,screen:gesture.screen},stop=targetState(W,old);
+    const lead=Math.max(.3,(performance.now()-gesture.pressedAt)/1000);
+    drag=null;mode='playing';set(handle,'aria-disabled','true');releaseCapture(gesture.id);
+    const dir=Math.sign(stop.d-old.d),n0=UNITS-old.d,n1=UNITS-stop.d,mean=sampleMean(n1,W);
+    // Opposite directed rounding distinguishes a sub-dot response. Both display
+    // counts approximate the same reference-volume mean to within one dot.
+    const endScreen=dir>0?Math.floor(mean):Math.ceil(mean);
+    if(n1>n0)addInGaps(n0,n1,W);
+    // Include the departing sites as well: seeking back from a later lattice
+    // must restore the exact particles that vanished in this experiment.
+    const source=tubeSites.slice(0,Math.max(n0,n1)),target=closestAssignment(source.slice(0,n1),fitLattice(n1,W),W);
+    const clip={old,stop,dir,n0,n1,startScreen:screenN,endScreen,source,target,lead,prior:selected};
+    run={clip,t:0};lastStamp=null;storyFrame(clip,0);syncTransport();schedule();
+  }
+  function thought(clip){
+    set($('story'),'visibility',clip?'visible':'hidden');
+    if(!clip||clip===picturedClip)return;picturedClip=clip;
+    const {old,startScreen,endScreen,dir}=clip;
+    snapshot('beforeFrame',old.screen,startScreen);snapshot('afterFrame',startScreen);
+    snapshot('reactionBefore',startScreen,endScreen);snapshot('reactionAfter',endScreen);
+    txt($('beforeCount'),`拖动前 · ${old.screen} 个`);txt($('afterCount'),`松手时 · ${startScreen} 个`);
+    txt($('question'),dir>0?'同体积里分子变多，气压高了？要降回来一点。':'同体积里分子变少，气压低了？要升回来一点。');
+    txt($('reason'),dir>0?'方程式左边，气体分子少。':'方程式右边，气体分子多。');
+    txt($('inference'),dir>0?'往左移，气压就会回落一部分。':'往右移，气压就会回升一部分。');
+  }
+  const FLASH=2.85,HALF=.17,SETTLED=FLASH+12*HALF,END=SETTLED+.92;
+  function fit(clip,u){
+    if(geometryClip===clip&&geometryFraction===u)return;
+    clip.source.forEach((p,i)=>{
+      const q=clip.target[i];
+      tube.place(i,!q||u===0?p:u===1?q:{x:p.x+(q.x-p.x)*u,y:p.y+(q.y-p.y)*u});
+    });
+    geometryClip=clip;geometryFraction=u;
+  }
+  function storyFrame(clip,t){
+    const {old,stop,dir,n0,n1,startScreen,endScreen}=clip,done=t>=SETTLED;
+    thought(clip);chamber(stop.w);tube.width(stop.w);
+    fit(clip,done?(reduced?1:ease((t-SETTLED)/.76)):0);
+    const started=t>=FLASH,flashing=started&&!done,adding=n1>n0;
+    // Additions start off, removals start on. Both the dots and the monitor
+    // outline switch on the very same frame, at full opacity.
+    const redOn=flashing&&Math.floor((t-FLASH)/HALF)%2===(adding?1:0);
+    const visible=flashing?Number(redOn):Number(done===adding);
+    tube.draw(n0,n1,visible,flashing);
+    tv.draw(startScreen,endScreen,visible,flashing);
+    opacity($('tvFlashFrame'),Number(redOn));
+    txt($('localCount'),`≈ ${done?endScreen:startScreen} 个`);
+    const travel=ease((t-FLASH)/(SETTLED-FLASH));
+    drawP(pressure(old.w,n0),pressure(stop.w,n0),started?pressure(stop.w,n1):null,travel);
+    nRow.pair(n0,n1,-dir,travel,started);
+    dots(old.d,stop.d,Number(started),false,travel);
+    const arrival=Math.sin(PI*clamp(t/.64));
+    opacity($('shadow'),.24-.1*arrival);set($('bird'),'transform',`translate(0 ${R(reduced?0:-29*arrival)}) rotate(${R(-4*arrival)})`);
+    const look=ease((t-.32)/.44)*(1-ease((t-1.65)/.43)),nod=Math.sin((t-3.32)*7)*ease((t-3.32)/.2)*(1-ease((t-3.9)/.4));
+    set($('neck'),'transform',`rotate(${R(-14*look+3*nod)} 13 -56)`);
+    set($('pupil'),'cy',R(-125-2*look));const blink=[1.55,4.8].reduce((a,b)=>Math.max(a,Math.max(0,1-Math.abs(t-b)/.085)),0);
+    set($('eye'),'transform',`translate(0 -124) scale(1 ${R(1-.90*blink)}) translate(0 124)`);
+    const talking=t>=1.39&&t<2.85;set($('jaw'),'transform',`rotate(${R(talking?9*(.5+.5*Math.sin(t*23)):0)} 58 -113)`);
+    set($('wing'),'transform',`rotate(${R(-22*arrival-16*ease((t-3.4)/.4)*(1-ease((t-5.1)/.55)))} -11 -54)`);
+    pop($('thought'),clip.prior>=0?1:ease((t-.64)/.23),556,330);
+    opacity($('reason'),ease((t-1.39)/.15));opacity($('inference'),ease((t-2.14)/.15));
+    opacity($('resultFrames'),ease((t-SETTLED)/.18));
+  }
+  function pop(el,z,x,y){opacity(el,z);const s=reduced?1:.89+.11*z;set(el,'transform',`translate(${x} ${y}) scale(${R(s)}) translate(${-x} ${-y})`)}
+  const duration=c=>c.lead+END;
+  function timestamp(t){
+    const tenths=Math.round(t*10);
+    return `${Math.floor(tenths/600)}:${String(Math.floor(tenths/10)%60).padStart(2,'0')}.${tenths%10}`;
+  }
+  function syncTransport(){
+    const busy=!!(run||drag),c=run?.clip||recordings[selected],end=c?duration(c):0;
+    const time=run?Math.min(end,run.clip.lead+run.t):playhead,enabled=!!c&&!busy;
+    for(const id of ['play','seek','speed'])$(id).disabled=!enabled;
+    $('clips').disabled=busy||recordings.length<2;
+    set($('seek'),'max',end||1);$('seek').value=String(time);
+    set($('seek'),'aria-valuetext',`已播放 ${timestamp(time)}，共 ${timestamp(end)}`);
+    txt($('clockReadout'),`${timestamp(time)} / ${timestamp(end)}`);
+    const label=busy?'实验中':rolling?'暂停':time>0&&time<end?'继续':'回放';
+    txt($('playLabel'),label);set($('playIcon'),'d',rolling?'M3 2h4v12H3zM10 2h4v12h-4z':'M3 1.5 14 8 3 14.5Z');
+    set($('play'),'aria-label',rolling?'暂停回放':time>0&&time<end?'从当前位置播放':'从实验开始处回放');
+    txt($('speed'),`${speeds[speedIndex]}×`);
+    const speedLabel=`播放速度 ${speeds[speedIndex]} 倍，点击切换到 ${speeds[(speedIndex+1)%speeds.length]} 倍`;
+    set($('speed'),'aria-label',speedLabel);set($('speed'),'title',speedLabel);
+  }
+  function land(c){
+    // The last video frame is a real, draggable equilibrium, even for a
+    // previously selected experiment. Continuing here starts a new recording.
+    rolling=false;lastStamp=null;playhead=duration(c);mode='idle';
+    $('cancel').classList.remove('on','armed');storyFrame(c,END);
+    history={w:c.old.w,d:c.old.d};D=c.stop.d;W=c.stop.w;screenN=c.endScreen;idle();
+  }
+  function finish(){
+    const c=run.clip;run=null;selected=recordings.push(c)-1;
+    const list=$('clips');if(selected===0)list.replaceChildren();
+    list.add(new Option(`实验 ${selected+1} · ${c.dir>0?'压缩':'拉伸'}`,String(selected)));list.value=String(selected);
+    land(c);
+  }
+  function replayAt(t){
+    const c=recordings[selected];if(!c||drag||run)return;
+    playhead=clamp(t,0,duration(c));if(playhead>=duration(c)-1e-8){land(c);return}
+    mode='review';set(handle,'aria-disabled','true');$('hint').style.opacity=0;set($('gripIntro'),'visibility','hidden');
+    const pulling=playhead<c.lead;$('cancel').classList.toggle('on',pulling);
+    if(pulling){
+      // Read endpoint data only: all reversals made by the hand collapse
+      // into one monotone stroke. No mouse events or chemistry are re-run.
+      const {old,stop,n0}=c,u=ease(playhead/c.lead),w=old.w+(stop.w-old.w)*u;
+      const sample=c.dir>0?Math.ceil(sampleMean(n0,w)):Math.floor(sampleMean(n0,w));
+      const count=u===0?old.screen:clamp(sample,Math.min(old.screen,c.startScreen),Math.max(old.screen,c.startScreen));
+      fit(c,0);stationary(w,n0,count);opacity($('tvFlashFrame'),0);
+      nRow.single(n0);dots(old.d,old.d,1,true);
+      drawP(pressure(old.w,n0),u===0?null:pressure(w,n0));restBird();
+      thought(recordings[c.prior]);pop($('thought'),1,556,330);
+      for(const id of ['reason','inference','resultFrames'])opacity($(id),1);
+    }else storyFrame(c,playhead-c.lead);
+    syncTransport();
+  }
+  function pauseReplay(){
+    if(!rolling)return;rolling=false;cancelAnimationFrame(frame);frame=0;lastStamp=null;syncTransport();
+  }
+  function schedule(){if(!frame&&(run||rolling)&&!document.hidden)frame=requestAnimationFrame(clock)}
+  function clock(now){
+    frame=0;if((!run&&!rolling)||document.hidden)return;
+    const dt=lastStamp===null?0:Math.max(0,(now-lastStamp)/1000);lastStamp=now;
+    if(run){
+      run.t+=dt;
+      if(run.t>=END)finish();else{storyFrame(run.clip,run.t);syncTransport()}
+    }else replayAt(playhead+dt*speeds[speedIndex]);
+    schedule();
+  }
+  $('play').addEventListener('click',()=>{
+    const c=recordings[selected];if(!c||run||drag)return;
+    if(rolling){pauseReplay();return}
+    rolling=true;lastStamp=null;replayAt(playhead>=duration(c)?0:playhead);schedule();
+  });
+  $('speed').addEventListener('click',()=>{
+    speedIndex=(speedIndex+1)%speeds.length;lastStamp=null;syncTransport();
+  });
+  $('clips').addEventListener('change',()=>{
+    if(run||drag)return;pauseReplay();selected=Number($('clips').value);land(recordings[selected]);
+  });
+  const seek=$('seek');
+  seek.addEventListener('pointerdown',pauseReplay);
+  seek.addEventListener('input',()=>{const t=seek.valueAsNumber;pauseReplay();replayAt(t)});
+  seek.addEventListener('keydown',e=>{
+    const c=recordings[selected];if(!c||run||drag)return;
+    const step=e.shiftKey?.5:.05,at={ArrowLeft:playhead-step,ArrowRight:playhead+step,Home:0,End:duration(c),PageDown:playhead-1,PageUp:playhead+1};
+    if(!Object.hasOwn(at,e.key))return;e.preventDefault();pauseReplay();replayAt(at[e.key]);
+  });
+  function restBoard(){$('board').style.transform='none'}
+  let lastSize='';
+  function layout(){
+    const ratio=svg.clientWidth/Math.max(1,svg.clientHeight),size=svg.clientWidth+','+svg.clientHeight;if(lastSize===size)return;lastSize=size;
+    if(drag)rollback();
+    portrait=ratio<.97;const tall=ratio<.68;
+    set(svg,'viewBox',tall?'0 0 740 1230':portrait?'0 0 960 1110':'0 0 1440 840');
+    const g=tall?{
+      equation:'translate(-89 587) scale(.64)',apparatus:'translate(8 895) scale(.50)',
+      lens:'translate(28 396) scale(1.08)',thoughtPlacement:'translate(23 15) scale(1.04)',
+      birdPlacement:'translate(636 1183) scale(-1.05 1.05)'
+    }:portrait?{
+      equation:'translate(-25 476) scale(.70)',apparatus:'translate(26 699) scale(.61)',
+      lens:'translate(101 319) scale(1.04)',thoughtPlacement:'translate(340 20) scale(.88)',
+      birdPlacement:'translate(846 1051) scale(-1.12 1.12)'
+    }:{equation:'translate(0 292)',apparatus:'translate(40 374) scale(.76)',lens:'translate(209 53) scale(1.32)',
+      thoughtPlacement:'translate(735 27) scale(.87)',birdPlacement:'translate(1217 795) scale(-1.66 1.66)'};
+    for(const [id,tr] of Object.entries(g))set($(id),'transform',tr);
+    set($('leader'),'d',tall?'M51 1062H14V625l26-27':portrait?'M78 903H41V531l45-49':'M105 628H67V356l119-150');
+    restBoard();
+  }
+  const xInApp=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform($('apparatus').getScreenCTM().inverse()).x;
+  const overCancel=e=>{
+    const b=$('cancel').querySelector('svg').getBoundingClientRect();
+    return Math.hypot(e.clientX-b.left-b.width/2,e.clientY-b.top-b.height/2)<=b.width*.53;
+  };
+  handle.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0||!begin(e.pointerId,xInApp(e)))return;
+    handle.setPointerCapture(e.pointerId);handle.focus({preventScroll:true});e.preventDefault();
+  });
+  handle.addEventListener('pointermove',e=>{
+    if(!drag||e.pointerId!==drag.id)return;
+    const armed=overCancel(e);$('cancel').classList.toggle('armed',armed);
+    if(!armed)move(drag.w+xInApp(e)-drag.x);
+  });
+  handle.addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;if(overCancel(e)){rollback();return}move(drag.w+xInApp(e)-drag.x);commit()});
+  for(const name of ['pointercancel','lostpointercapture'])handle.addEventListener(name,e=>{if(drag?.id===e.pointerId)rollback()});
+  handle.addEventListener('keydown',e=>{
+    if(!['ArrowLeft','ArrowRight'].includes(e.key)||run||(drag&&drag.id!=='keys'))return;
+    e.preventDefault();if(!drag)begin('keys',0);
+    const s=e.key==='ArrowLeft'?-1:1,next=stops.filter(q=>s*(q.w-W)>EPS).sort((a,b)=>Math.abs(a.w-W)-Math.abs(b.w-W))[0];
+    if(next)move(next.w);
+  });
+  handle.addEventListener('keyup',e=>{if(drag?.id==='keys'&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();commit()}});
+  handle.addEventListener('blur',()=>{if(drag?.id==='keys')rollback()});
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){e.preventDefault();rollback()}});
+  window.addEventListener('blur',rollback);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){rollback();pauseReplay();cancelAnimationFrame(frame);frame=0;lastStamp=null}else schedule()});
+  window.addEventListener('resize',layout);
+  svg.classList.add('restore');set(handle,'aria-valuemin',Math.round(minW));set(handle,'aria-valuemax',Math.round(maxW));layout();idle();
+  svg.getBoundingClientRect();svg.classList.remove('restore');
+})();
+</script>
+</body>
+</html>
